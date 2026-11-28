@@ -58,7 +58,7 @@
   SEED.sync.catch(() => {}); SEED.sig.catch(() => {});
   let DB = { cols: {}, meta: {}, audit: [] }; try { DB = Object.assign(DB, JSON.parse(LS.get('adi_off_db') || '{}')); } catch (e) {}
   const LOCAL = ['sptr', 'docreg'];
-  const flush = () => { if (!LS.set('adi_off_db', JSON.stringify(DB))) throw Object.assign(new Error('The phone storage is full: export the records, then free some space.'), { status: 507 }); };
+  const flush = () => { if (!LS.set('adi_off_db', JSON.stringify(DB))) throw Object.assign(new Error('The phone storage is full: make a backup, then free some space.'), { status: 507 }); };
   let seedCols = {};
   const S = {
     meta: DB.meta,
@@ -79,7 +79,20 @@
       audit: async (u, action) => { DB.audit.push({ at: Date.now(), user: (u && u.name) || '', action: String(action) }); if (DB.audit.length > 2000) DB.audit.splice(0, DB.audit.length - 2000); flush(); } });
     return sync;
   })();
-  window.__ADI_OFF = { profile: () => ({ name: PROF.name, tag: PROF.tag }), export: () => ({ app: 'ADI staff app (offline)', device: PROF.tag, officer: PROF.name, exportedAt: new Date().toISOString(), records: Object.values(DB.cols.sptr || {}), register: Object.values(DB.cols.docreg || {}), audit: DB.audit }), lock() { SS.del('adi_off_unlocked'); location.replace('/offline-app/gate.html'); } };
+  /* Backup: everything this app keeps on the phone (records, issued register, audit) and the device's identity (its tag and the secret that
+     makes the verification codes of the documents already issued), sealed with the same key as the packed data. So the file is unreadable
+     without the activation code, and the PIN is not needed to restore it: after "PIN forgotten", activate again with the code and pick the file. */
+  const counts = () => ({ records: Object.keys(DB.cols.sptr || {}).length, register: Object.keys(DB.cols.docreg || {}).length });
+  async function backup() {
+    const key = await crypto.subtle.importKey('raw', unhex(PROF.dk), 'AES-GCM', false, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify({ profile: { name: PROF.name, tag: PROF.tag, secret: PROF.secret }, db: DB }));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+    let s = ''; for (let i = 0; i < ct.length; i += 0x8000) s += String.fromCharCode.apply(null, ct.subarray(i, i + 0x8000));
+    const at = new Date().toISOString(), c = counts();
+    return { name: 'ADI-staff-backup-OF' + PROF.tag + '-' + at.slice(0, 10) + '.json',
+      text: JSON.stringify({ kind: 'adi-staff-backup', v: 1, device: 'OF' + PROF.tag, officer: PROF.name, at, records: c.records, register: c.register, iv: hex(iv), ct: btoa(s) }) };
+  }
+  window.__ADI_OFF = { profile: () => ({ name: PROF.name, tag: PROF.tag }), counts, backup, lock() { SS.del('adi_off_unlocked'); location.replace('/offline-app/gate.html'); } };
 
   const NA = { error: 'Not available in the offline app · Indisponible dans l’application hors ligne' };
   async function answer(method, path, q, body) {

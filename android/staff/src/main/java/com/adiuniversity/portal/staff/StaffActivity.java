@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -40,7 +41,9 @@ import java.util.Map;
 public class StaffActivity extends Activity {
     private static final String HOST = "adi-portal.onrender.com";   // the page keeps the portal's own address; it is never contacted
     private static final String START = "https://" + HOST + "/";
+    private static final int PICK_FILE = 41;
     private WebView web;
+    private ValueCallback<Uri[]> picked;   // the page's file field waiting for the phone's file picker
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,7 +60,23 @@ public class StaffActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(false);
-        web.setWebChromeClient(new WebChromeClient());   // shows the page's own confirmation dialogs
+        web.setWebChromeClient(new WebChromeClient() {   // shows the page's own confirmation dialogs
+            /** The page's file fields (a backup to restore, a photo of marks) open the phone's file picker. */
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (picked != null) picked.onReceiveValue(null);
+                picked = callback;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(i, null), PICK_FILE);
+                    return true;
+                } catch (Exception e) {
+                    picked = null;
+                    Toast.makeText(StaffActivity.this, R.string.staffCannotOpen, Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "AdiStaff");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -184,6 +203,18 @@ public class StaffActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, R.string.staffSaved, Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == PICK_FILE) {
+            Uri[] r = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) r = new Uri[]{data.getData()};
+            if (picked != null) picked.onReceiveValue(r);
+            picked = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override

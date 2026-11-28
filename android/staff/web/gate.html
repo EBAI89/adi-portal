@@ -20,6 +20,8 @@ button:disabled{opacity:.55}
 .link{background:transparent;color:var(--muted);font-weight:500;font-size:.86rem;text-decoration:underline;margin-top:6px}
 .err{color:var(--bad);font-size:.9rem;min-height:1.4em;margin:10px 0 0}
 .note{font-size:.84rem;color:var(--muted);margin:14px 0 0}
+.file{padding:9px;min-height:auto;font-size:.9rem}
+.hint{font-size:.8rem;color:var(--muted);margin:4px 0 0}
 .lang{display:flex;justify-content:center;gap:6px;margin-bottom:10px}
 .lang button{width:auto;min-height:36px;margin:0;padding:6px 14px;background:#fff;color:var(--navy);border:1px solid var(--line);font-size:.85rem}
 .lang button.on{background:var(--navy);color:#fff}
@@ -36,6 +38,8 @@ button:disabled{opacity:.55}
       <label for="name" id="ln"></label><input id="name" type="text" maxlength="60" autocomplete="off">
       <label for="p1" id="l1"></label><input id="p1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password">
       <label for="p2" id="l2"></label><input id="p2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password">
+      <label for="bak" id="lb"></label><input id="bak" class="file" type="file" accept=".json,application/json,text/plain,*/*">
+      <p class="hint" id="hb"></p>
     </div>
     <div id="unlock" hidden>
       <label for="pin" id="lp"></label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off">
@@ -52,10 +56,14 @@ button:disabled{opacity:.55}
   const T = {
     en: { t: 'ADI Transcripts — staff app', s0: 'First use on this phone', s1: 'Enter your PIN to open the Transcript Office', lc: 'Activation code (given by the Administrative Director)', eCode: 'Wrong activation code.', ln: 'Your name (as the issuing officer)', l1: 'Choose a PIN (6 to 12 digits)', l2: 'Type the PIN again', lp: 'PIN', go0: 'Set the PIN and open', go1: 'Open',
           n: 'This app works without internet. The records you compose and the transcripts you issue are kept on this phone only.', eName: 'Enter your name.', ePin: 'The PIN must have 6 to 12 digits.', eSame: 'The two PINs are not the same.', eBad: 'Wrong PIN.', eWait: 'Too many attempts. Wait %s seconds.',
-          reset: 'PIN forgotten: erase this app’s records and start again', resetAsk: 'This erases every record and issued transcript kept in this app on this phone. It cannot be undone. Type ERASE to confirm.', eCrypto: 'This phone cannot protect the PIN (secure storage unavailable).' },
+          reset: 'PIN forgotten: erase this app’s records and start again', resetAsk: 'This erases every record and issued transcript kept in this app on this phone. Only a backup file made with “Back up” can bring them back. Type ERASE to confirm.',
+          lb: 'Restore a backup (optional)', hb: 'Pick an ADI-staff-backup file made with “Back up”. Your records, issued transcripts and device number come back; the backup opens with the activation code, not with the old PIN.', ln2: 'Your name (leave empty to keep the name in the backup)',
+          eBak: 'This file is not an ADI staff app backup.', eBakCode: 'This backup was made with a different activation code.', eFull: 'The phone storage is full: the backup could not be restored.', eCrypto: 'This phone cannot protect the PIN (secure storage unavailable).' },
     fr: { t: 'Relevés de notes ADI — application du personnel', s0: 'Première utilisation sur ce téléphone', s1: 'Saisissez votre code PIN pour ouvrir le Bureau des relevés', lc: 'Code d’activation (remis par le Directeur administratif)', eCode: 'Code d’activation incorrect.', ln: 'Votre nom (agent émetteur)', l1: 'Choisissez un code PIN (6 à 12 chiffres)', l2: 'Saisissez de nouveau le code PIN', lp: 'Code PIN', go0: 'Définir le code PIN et ouvrir', go1: 'Ouvrir',
           n: 'Cette application fonctionne sans internet. Les dossiers saisis et les relevés délivrés restent uniquement sur ce téléphone.', eName: 'Saisissez votre nom.', ePin: 'Le code PIN doit comporter 6 à 12 chiffres.', eSame: 'Les deux codes PIN sont différents.', eBad: 'Code PIN incorrect.', eWait: 'Trop de tentatives. Patientez %s secondes.',
-          reset: 'Code PIN oublié : effacer les dossiers de cette application et recommencer', resetAsk: 'Cette action efface tous les dossiers et relevés conservés dans cette application sur ce téléphone. Elle est irréversible. Saisissez ERASE pour confirmer.', eCrypto: 'Ce téléphone ne peut pas protéger le code PIN (stockage sécurisé indisponible).' }
+          reset: 'Code PIN oublié : effacer les dossiers de cette application et recommencer', resetAsk: 'Cette action efface tous les dossiers et relevés conservés dans cette application sur ce téléphone. Seul un fichier créé avec « Sauvegarder » peut les rétablir. Saisissez ERASE pour confirmer.',
+          lb: 'Restaurer une sauvegarde (facultatif)', hb: 'Choisissez un fichier ADI-staff-backup créé avec « Sauvegarder ». Vos dossiers, relevés délivrés et numéro d’appareil sont rétablis ; la sauvegarde s’ouvre avec le code d’activation, pas avec l’ancien code PIN.', ln2: 'Votre nom (laisser vide pour garder celui de la sauvegarde)',
+          eBak: 'Ce fichier n’est pas une sauvegarde de l’application du personnel ADI.', eBakCode: 'Cette sauvegarde a été faite avec un autre code d’activation.', eFull: 'Le stockage du téléphone est plein : la sauvegarde n’a pas pu être restaurée.', eCrypto: 'Ce téléphone ne peut pas protéger le code PIN (stockage sécurisé indisponible).' }
   };
   const $ = id => document.getElementById(id);
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -73,9 +81,33 @@ button:disabled{opacity:.55}
     const t = T[lang], first = !prof;
     document.documentElement.lang = lang;
     document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
-    $('t').textContent = t.t; $('s').textContent = first ? t.s0 : t.s1; $('lc').textContent = t.lc; $('ln').textContent = t.ln; $('l1').textContent = t.l1; $('l2').textContent = t.l2; $('lp').textContent = t.lp;
+    $('t').textContent = t.t; $('s').textContent = first ? t.s0 : t.s1; $('lc').textContent = t.lc; $('ln').textContent = $('bak').files && $('bak').files.length ? t.ln2 : t.ln; $('lb').textContent = t.lb; $('hb').textContent = t.hb; $('l1').textContent = t.l1; $('l2').textContent = t.l2; $('lp').textContent = t.lp;
     $('go').textContent = first ? t.go0 : t.go1; $('n').textContent = t.n; $('reset').textContent = t.reset;
     $('setup').hidden = !first; $('unlock').hidden = first; $('reset').hidden = first;
+  }
+  $('bak').addEventListener('change', () => { $('e').textContent = ''; paint(); });
+  /* a backup made with "Back up" (offline-server.js): sealed with the key drawn from the activation code */
+  async function readBackup(file, dk) {
+    const t = T[lang]; let b;
+    try { b = JSON.parse(await file.text()); } catch (x) { throw new Error(t.eBak); }
+    if (!b || b.kind !== 'adi-staff-backup' || b.v !== 1 || !b.iv || !b.ct) throw new Error(t.eBak);
+    let p;
+    try {
+      const k = await crypto.subtle.importKey('raw', new Uint8Array(dk.match(/../g).map(h => parseInt(h, 16))), 'AES-GCM', false, ['decrypt']);
+      p = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(b.iv.match(/../g).map(h => parseInt(h, 16))) }, k, Uint8Array.from(atob(b.ct), c => c.charCodeAt(0)))));
+    } catch (x) { throw new Error(t.eBakCode); }
+    if (!p || !p.profile || !/^[0-9a-f]{64}$/.test(p.profile.secret || '') || !p.profile.tag || !p.db || typeof p.db.cols !== 'object') throw new Error(t.eBak);
+    return p;
+  }
+  /* records already on this phone (activated again after an update) are kept beside the restored ones */
+  function mergeDb(db) {
+    let cur = null; try { cur = JSON.parse(get('adi_off_db') || 'null'); } catch (x) {}
+    const out = { cols: db.cols || {}, meta: db.meta || {}, audit: Array.isArray(db.audit) ? db.audit : [] };
+    if (cur && cur.cols) {
+      for (const c of Object.keys(cur.cols)) { out.cols[c] = out.cols[c] || {}; for (const id of Object.keys(cur.cols[c] || {})) if (!(id in out.cols[c])) out.cols[c][id] = cur.cols[c][id]; }
+      if (Array.isArray(cur.audit)) out.audit = out.audit.concat(cur.audit).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-2000);
+    }
+    return out;
   }
   document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { lang = b.dataset.l; set('adi_lang', lang); $('e').textContent = ''; paint(); }));
   /* adi_tab and adi_last are the portal's own marks of a session opened in this window */
@@ -86,8 +118,10 @@ button:disabled{opacity:.55}
     $('go').disabled = true;
     try {
       if (!prof) {
-        const name = $('name').value.trim().replace(/\s+/g, ' '), p1 = $('p1').value, p2 = $('p2').value;
-        if (name.length < 3) { e.textContent = t.eName; return; }
+        const bakFile = $('bak').files && $('bak').files[0];
+        let name = $('name').value.trim().replace(/\s+/g, ' ');
+        const p1 = $('p1').value, p2 = $('p2').value;
+        if (name.length < 3 && !(bakFile && !name)) { e.textContent = t.eName; return; }
         if (!/^\d{6,12}$/.test(p1)) { e.textContent = t.ePin; return; }
         if (p1 !== p2) { e.textContent = t.eSame; return; }
         /* the activation code opens the sealed data packed in the app; without it the app holds nothing readable */
@@ -101,9 +135,17 @@ button:disabled{opacity:.55}
           await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(b.iv) }, k, Uint8Array.from(atob(b.ct), c => c.charCodeAt(0)));
           dk = hex(bits);
         } catch (x) { e.textContent = t.eCode; return; }
-        const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', tag = Array.from(rnd(3), x => A[x % A.length]).join(''), salt = hex(rnd(16)), iter = 250000;
-        prof = { name, tag, dk, secret: hex(rnd(32)), salt, iter, hash: await derive(p1, salt, iter), at: Date.now() };
+        let restored = null;
+        if (bakFile) { try { restored = await readBackup(bakFile, dk); } catch (x) { e.textContent = x.message; return; } }
+        if (restored && !name) name = String(restored.profile.name || '').slice(0, 60);
+        if (name.length < 3) { e.textContent = t.eName; return; }
+        const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', salt = hex(rnd(16)), iter = 250000;
+        /* a restored phone keeps the backup's device tag and secret: serial numbers go on from where they were and the codes of documents already issued stay valid */
+        const tag = restored ? String(restored.profile.tag) : Array.from(rnd(3), x => A[x % A.length]).join(''), secret = restored ? restored.profile.secret : hex(rnd(32));
+        if (restored && !set('adi_off_db', JSON.stringify(mergeDb(restored.db)))) { e.textContent = t.eFull; return; }
+        prof = { name, tag, dk, secret, salt, iter, hash: await derive(p1, salt, iter), at: Date.now() };
         if (!set('adi_off_profile', JSON.stringify(prof))) { prof = null; e.textContent = t.eCrypto; return; }
+        if (restored) set('adi_off_lastbak', String(Date.now()));
         open(); return;
       }
       let g = {}; try { g = JSON.parse(get('adi_off_guard') || '{}'); } catch (x) {}
@@ -116,7 +158,7 @@ button:disabled{opacity:.55}
   });
   $('reset').addEventListener('click', () => {
     if (prompt(T[lang].resetAsk) !== 'ERASE') return;
-    try { ['adi_off_profile', 'adi_off_db', 'adi_off_guard'].forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); } catch (e) {}
+    try { ['adi_off_profile', 'adi_off_db', 'adi_off_guard', 'adi_off_lastbak'].forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); } catch (e) {}
     prof = null; paint();
   });
   paint();
