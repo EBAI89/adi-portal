@@ -16,9 +16,25 @@
       catch (e) { say((fr() ? 'Enregistrement impossible : ' : 'Could not save the file: ') + ((e && e.message) || ''), 1); return false; }
     };
   }
-  const exportAll = async () => {
-    const d = window.__ADI_OFF.export(), name = 'ADI-offline-register-' + d.device + '-' + new Date().toISOString().slice(0, 10) + '.json';
-    if (typeof saveFile === 'function') await saveFile(name, JSON.stringify(d, null, 1), 'application/json', true);
+  /* backup: sealed with the activation code; restored on the first-use screen (after "PIN forgotten" or on a new phone) */
+  const lastBak = () => { try { return +localStorage.getItem('adi_off_lastbak') || 0; } catch (e) { return 0; } };
+  function bakText() {
+    const at = lastBak(), c = window.__ADI_OFF.counts(), has = c.records + c.register > 0;
+    if (!at) return { txt: fr() ? 'Aucune sauvegarde' : 'Never backed up', warn: has };
+    const days = Math.floor((Date.now() - at) / 86400000);
+    const txt = days < 1 ? (fr() ? 'Sauvegardé aujourd’hui' : 'Backed up today') : (fr() ? 'Dernière sauvegarde il y a ' + days + ' j' : 'Last backup ' + days + (days === 1 ? ' day' : ' days') + ' ago');
+    return { txt, warn: has && days >= 7 };
+  }
+  function paintBak() {
+    const el = document.getElementById('adi-off-bak'); if (!el) return;
+    const b = bakText(); el.textContent = b.txt; el.style.background = b.warn ? '#9B1420' : 'transparent'; el.style.padding = b.warn ? '2px 6px' : '0';
+  }
+  const backupNow = async () => {
+    if (typeof saveFile !== 'function') return;
+    try {
+      const f = await window.__ADI_OFF.backup();
+      if (await saveFile(f.name, f.text, 'application/json', true)) { try { localStorage.setItem('adi_off_lastbak', String(Date.now())); } catch (e) {} paintBak(); }
+    } catch (e) { say((fr() ? 'Sauvegarde impossible : ' : 'Backup failed: ') + ((e && e.message) || ''), 1); }
   };
   function bar() {
     if (document.getElementById('adi-off-bar') || !document.body) return;
@@ -27,8 +43,11 @@
     const t = document.createElement('span'); t.style.cssText = 'flex:1;min-width:180px;font-weight:500';
     t.textContent = (fr() ? 'Application du personnel, hors ligne — les dossiers restent sur ce téléphone. Appareil ' : 'Staff app, offline — records stay on this phone. Device ') + 'OF' + p.tag + ' · ' + p.name;
     const mk = (txt, fn) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.style.cssText = 'border:1px solid #C9A227;background:transparent;color:#F4E9C1;font:inherit;border-radius:6px;padding:7px 10px;min-height:36px'; x.addEventListener('click', fn); return x; };
-    b.append(t, mk(fr() ? 'Bureau des relevés' : 'Transcript Office', () => { location.hash = '#/transcript-office'; }), mk(fr() ? 'Exporter les dossiers' : 'Export records', exportAll), mk(fr() ? 'Verrouiller' : 'Lock', () => window.__ADI_OFF.lock()));
+    const k = document.createElement('span'); k.id = 'adi-off-bak'; k.style.cssText = 'font-weight:600;border-radius:4px';
+    t.append(document.createElement('br'), k);
+    b.append(t, mk(fr() ? 'Bureau des relevés' : 'Transcript Office', () => { location.hash = '#/transcript-office'; }), mk(fr() ? 'Sauvegarder' : 'Back up', backupNow), mk(fr() ? 'Verrouiller' : 'Lock', () => window.__ADI_OFF.lock()));
     document.body.insertBefore(b, document.body.firstChild);
+    paintBak(); setInterval(paintBak, 60000);
   }
   let routed = false;
   const tick = setInterval(() => {
